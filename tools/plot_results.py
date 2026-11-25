@@ -30,8 +30,8 @@ RES = os.path.join(ROOT, "results")
 FIG = os.path.join(ROOT, "docs", "figures")
 os.makedirs(FIG, exist_ok=True)
 
-COLORS = {"lqr": "#2E86DE", "pid": "#EE5A24"}
-LABELS = {"lqr": "LQR 全状态反馈", "pid": "串级 PID"}
+COLORS = {"lqi": "#2E86DE", "pid": "#EE5A24"}
+LABELS = {"lqi": "LQI 全状态反馈（含积分）", "pid": "串级 PID"}
 
 
 def load(name):
@@ -76,7 +76,7 @@ def plot_scenario(scenario, target=0.5, fname=None):
     fig, axes = plt.subplots(3, 1, figsize=(9, 9), sharex=True)
     any_data = False
 
-    for algo in ("lqr", "pid"):
+    for algo in ("lqi", "pid"):
         d = load(f"{algo}_{scenario}.csv")
         if d is None:
             continue
@@ -115,7 +115,7 @@ def plot_scenario(scenario, target=0.5, fname=None):
 
 def plot_compare():
     rows = []
-    for algo in ("lqr", "pid"):
+    for algo in ("lqi", "pid"):
         d = load(f"{algo}_step.csv")
         m = metrics(d)
         if m:
@@ -158,7 +158,7 @@ def main():
         plot_compare()
 
     print("\n性能指标（阶跃场景）：")
-    for algo in ("lqr", "pid"):
+    for algo in ("lqi", "pid"):
         m = metrics(load(f"{algo}_step.csv"))
         if m:
             print(f"  {LABELS[algo]:16s} 稳定 {m['t_settle']:.2f}s  "

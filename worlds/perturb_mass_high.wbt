@@ -1,0 +1,227 @@
+#VRML_SIM R2025a utf8
+
+# 任务03-A 一阶倒立摆小车（cart-pole）
+#
+# 结构要点（都是踩过坑之后定下来的）：
+#   1) Robot 原点放在轮轴高度：世界 z=0.05，轮半径 0.05 → 轮子刚好触地
+#   2) HingeJoint 的 anchor 定轴心位置；endPoint 的 translation 必须为 0
+#      之前把两者写成同一个值，位置被叠加，轮子跑到地面以下，装置一直自由下落
+#   3) 地面用普通 Solid 而不是 Floor PROTO：Floor 的碰撞体在本版本里没生效
+#   4) 摆杆的碰撞体只覆盖上半段，否则倾斜时会扫到车体、被卡在 20°~30°
+
+WorldInfo {
+  basicTimeStep 1
+  # 轨道小车：轮子与地面之间应该是"几乎无摩擦地滚动"。
+  # 默认摩擦系数下，10 N 的推力会被静摩擦吃掉，小车只挪 0.0099 m 就粘住（实测）。
+  contactProperties [
+    ContactProperties {
+      material1 "wheel_material"
+      material2 "ground_material"
+      coulombFriction [ 0.001 ]
+      bounce 0
+    }
+    ContactProperties {
+      material1 "body_material"
+      material2 "ground_material"
+      coulombFriction [ 0.2 ]
+      bounce 0
+    }
+  ]
+}
+
+Background {
+  skyColor [ 0.35 0.45 0.55 ]
+  groundColor [ 0.22 0.24 0.26 ]
+}
+
+TexturedBackgroundLight {
+  luminosity 1.2
+}
+
+# ---------------- 地面 ----------------
+DEF GROUND Solid {
+  translation 0 0 -0.05
+  children [
+    Shape {
+      geometry Box { size 8 4 0.1 }
+      appearance PBRAppearance {
+        baseColor 0.32 0.34 0.36
+        roughness 0.9
+        metalness 0
+      }
+    }
+  ]
+  name "ground"
+  contactMaterial "ground_material"
+  boundingObject Box { size 8 4 0.1 }
+  # 注意：这里不能加 physics！加了地面就变成动态刚体，
+  # 而没有东西托住它 → 地面和小车一起自由落体，永远碰不到（实测 z 一路掉到 -41）
+}
+
+# ---------------- 轨道（视觉参考） ----------------
+DEF RAIL Solid {
+  translation 0 0 0.004
+  children [
+    Shape {
+      geometry Box { size 6.02 0.05 0.008 }
+      appearance PBRAppearance {
+        baseColor 0.18 0.22 0.28
+        roughness 0.6
+      }
+    }
+  ]
+  name "rail"
+}
+
+# ---------------- 小车 + 摆杆 ----------------
+DEF CART Robot {
+  translation 0 0 0.05
+  name "cart"
+  controller "lqr_controller"
+  controllerArgs [ "step", "0.5" ]
+  supervisor TRUE
+
+  children [
+    # 车体：相对机器人原点偏移 0.03
+    Transform {
+      translation 0 0 0.03
+      children [
+        Shape {
+          geometry Box { size 0.26 0.14 0.06 }
+          appearance PBRAppearance {
+            baseColor 0.85 0.55 0.15
+            roughness 0.55
+          }
+        }
+      ]
+    }
+
+    # 左轮（anchor 在 y=+0.075）
+    HingeJoint {
+      jointParameters HingeJointParameters {
+        axis 0 1 0
+        anchor 0 0.075 0
+      }
+      endPoint Solid {
+        children [
+          Shape {
+            geometry Cylinder {
+              radius 0.05
+              height 0.02
+            }
+            appearance PBRAppearance {
+              baseColor 0.12 0.12 0.13
+              roughness 0.8
+            }
+          }
+        ]
+        name "left_wheel"
+        contactMaterial "wheel_material"
+        boundingObject Cylinder {
+          radius 0.05
+          height 0.02
+        }
+        physics Physics {
+          mass 0.05
+          density -1
+        }
+      }
+    }
+
+    # 右轮（anchor 在 y=-0.075）
+    HingeJoint {
+      jointParameters HingeJointParameters {
+        axis 0 1 0
+        anchor 0 -0.075 0
+      }
+      endPoint Solid {
+        children [
+          Shape {
+            geometry Cylinder {
+              radius 0.05
+              height 0.02
+            }
+            appearance PBRAppearance {
+              baseColor 0.12 0.12 0.13
+              roughness 0.8
+            }
+          }
+        ]
+        name "right_wheel"
+        contactMaterial "wheel_material"
+        boundingObject Cylinder {
+          radius 0.05
+          height 0.02
+        }
+        physics Physics {
+          mass 0.05
+          density -1
+        }
+      }
+    }
+
+    # 摆杆（铰链在车顶上方：车顶 0.06，铰链 0.09）
+    HingeJoint {
+      jointParameters HingeJointParameters {
+        axis 0 1 0
+        anchor 0 0 0.09
+      }
+      device [
+        PositionSensor {
+          name "pole_sensor"
+        }
+      ]
+      endPoint DEF POLE Solid {
+        children [
+          Transform {
+            translation 0 0 0.25
+            children [
+              Shape {
+                geometry Box { size 0.018 0.018 0.50 }
+                appearance PBRAppearance {
+                  baseColor 0.2 0.45 0.85
+                  roughness 0.4
+                }
+              }
+            ]
+          }
+          Transform {
+            translation 0 0 0.50
+            children [
+              Shape {
+                geometry Sphere { radius 0.022 }
+                appearance PBRAppearance {
+                  baseColor 0.9 0.2 0.2
+                  roughness 0.3
+                }
+              }
+            ]
+          }
+        ]
+        name "pole"
+        boundingObject Transform {
+          translation 0 0 0.28
+          children [
+            Box { size 0.018 0.018 0.44 }
+          ]
+        }
+        physics Physics {
+          mass 0.26
+          density -1
+        }
+      }
+    }
+  ]
+
+  contactMaterial "body_material"
+  boundingObject Transform {
+    translation 0 0 0.03
+    children [
+      Box { size 0.26 0.14 0.06 }
+    ]
+  }
+  physics Physics {
+    mass 1.0
+    density -1
+  }
+}

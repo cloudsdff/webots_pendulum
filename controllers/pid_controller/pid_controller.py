@@ -37,16 +37,19 @@ THETA_LIMIT = math.radians(70.0)
 RUN_TIME = 12.0
 STEP_TIME = 2.0
 IMPULSE_TIME = 3.0
-IMPULSE_FORCE = 15.0
+IMPULSE_FORCE = 10.0
 KICK_FORCE = 8.0
 PRINT_EVERY = 0.5
 THETA_REF_MAX = math.radians(15.0)
 
 # ---- 串级 PID 增益（独立整定）----
-KP_INNER = 46.0
-KD_INNER = 8.5
-KP_OUTER = 0.10
-KI_OUTER = 0.02
+# 独立整定结果（在线性模型里扫参数，再在 Webots 里验证）
+KP_INNER = 55.0      # 摆角环比例
+KD_INNER = 10.0      # 摆角环微分（抑制角速度）
+KP_OUTER = 0.15      # 位置环比例
+KD_OUTER = 0.10      # 位置环微分（速度阻尼，缺了它外环会振荡）
+KI_OUTER = 0.03      # 位置环积分
+REF_TAU = 1.2        # 参考轨迹一阶滤波时间常数
 
 SCENARIO = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ("step", "impulse", "initial") else "step"
 TARGET = float(sys.argv[2]) if len(sys.argv) > 2 else 0.5
@@ -73,11 +76,13 @@ class PidController:
         self.thetadot = 0.0
         self.integ = 0.0
         self.theta_ref = 0.0
+        self.ref = 0.0
         self.target = 0.0
 
         self.t = 0.0
         self.next_print = 0.0
         self.kicked = False
+        self.pulse_until = 0.0
         self.impulsed = False
 
         res = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -108,16 +113,22 @@ class PidController:
             self.x = x_now
 
     def compute(self):
-        # 外环 PI：位置误差 -> 摆角参考
-        e_pos = self.x - self.target
+        # 参考滤波：目标平滑过渡（倒立摆非最小相位，直接阶跃必然大超调）
+        self.ref += (self.target - self.ref) * self.dt / REF_TAU
+
+        # ---- 外环：位置 PD+PI → 摆角参考 ----
+        # 符号说明：想让车往 +x 走，要先把杆往 +θ 方向"让"一下，
+        # 所以 theta_ref 与位置误差同号取负；缺了速度项（KD_OUTER）外环会振荡。
+        e_pos = self.x - self.ref
         self.integ += e_pos * self.dt
         self.integ = max(min(self.integ, 3.0), -3.0)
-        theta_ref = KP_OUTER * e_pos + KI_OUTER * self.integ
+        theta_ref = -(KP_OUTER * e_pos + KD_OUTER * self.xdot + KI_OUTER * self.integ)
         theta_ref = max(min(theta_ref, THETA_REF_MAX), -THETA_REF_MAX)
         self.theta_ref = theta_ref
 
-        # 内环 PD：摆角误差 -> 力
-        u = KP_INNER * (theta_ref - self.theta) - KD_INNER * self.thetadot
+        # ---- 内环：摆角 P D → 力 ----
+        # u = KP*(θ - θ_ref) + KD*θ̇ ：正的 θ 需要用正的 u 去"追"回来（B[3] < 0）
+        u = KP_INNER * (self.theta - theta_ref) + KD_INNER * self.thetadot
         return float(np.clip(u, -U_MAX, U_MAX))
 
     def apply(self, u):
@@ -128,25 +139,33 @@ class PidController:
         while self.robot.step(int(self.dt * 1000)) != -1:
             self.t = self.robot.getTime()
 
+            # 每个场景都先给一个很小的扰动，避免"完全竖直"这种理想平衡
             if self.t >= 0.20 and not self.kicked:
                 # 扰动作用在车体上：车被横向推一下，摆杆靠惯性自然倾斜
                 if self.cart is not None:
                     self.cart.addForce([KICK_FORCE, 0.0, 0.0], False)
                 self.kicked = True
 
+            if SCENARIO == "initial" and self.t >= 0.5 and not self.impulsed:
+                self.pulse_until = self.t + PULSE_DURATION
+                self.impulsed = True
+
             if SCENARIO == "step" and self.t >= STEP_TIME and self.target == 0.0:
                 self.target = TARGET
                 print(f"[{self.t:5.2f}] 阶跃：目标 -> {self.target:+.2f} m")
 
             if SCENARIO == "impulse" and self.t >= IMPULSE_TIME and not self.impulsed:
-                if self.cart is not None:
-                    self.cart.addForce([IMPULSE_FORCE, 0.0, 0.0], False)
+                self.pulse_until = self.t + PULSE_DURATION
                 self.impulsed = True
                 print(f"[{self.t:5.2f}] 脉冲扰动 {IMPULSE_FORCE} N·1ms")
 
             self.read_state()
             u = self.compute()
             self.apply(u)
+
+            # 施加扰动脉冲（作用 20 ms）
+            if self.t < self.pulse_until and self.cart is not None:
+                self.cart.addForce([PULSE_FORCE, 0.0, 0.0], False)
 
             self.csv.write(
                 f"{self.t:.4f},{self.x:.6f},{self.xdot:.6f},"
