@@ -125,4 +125,4 @@ B[3] = −ml/D    ← 负号！意思是"推车往右、杆往左倒"
 - ✅ Webots world 文件（`worlds/cart_pole.wbt`）
 - ✅ 控制代码（LQI + 串级 PID 两套）
 - ✅ 开发文档（3 篇 + 图表）
-- ⬜ 录屏（Webots 界面运行过程）
+- ✅ 录屏：[demo-webots-pendulum.mp4](https://github.com/cloudsdff/webots_pendulum/releases/download/v1.0/demo-webots-pendulum.mp4)（27 秒，1080p，含字幕）
