@@ -40,6 +40,11 @@ RUN_TIME = 12.0
 STEP_TIME = 2.0
 IMPULSE_TIME = 3.0
 IMPULSE_FORCE = 10.0    # 冲量换算成一步的力（N，作用一个基础时间步 1 ms）
+# 扰动脉冲：用 20 ms 的恒力实现，等效冲量 = PULSE_FORCE * PULSE_DURATION
+# （单步冲量在 Webots 里等效成极大瞬时力，数值不稳定且量级难控）
+PULSE_FORCE = 10.0      # N
+PULSE_DURATION = 0.02   # s  -> 0.2 N·s
+
 KICK_FORCE = 8.0        # 初始扰动（N，作用一个基础时间步）
 PRINT_EVERY = 0.5
 # 参考轨迹一阶滤波时间常数：目标突变时，让参考值平滑过渡。

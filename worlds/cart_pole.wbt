@@ -77,7 +77,7 @@ DEF RAIL Solid {
 DEF CART Robot {
   translation 0 0 0.05
   name "cart"
-  controller "lqr_controller"
+  controller "pid_controller"
   controllerArgs [ "step", "0.5" ]
   supervisor TRUE
 

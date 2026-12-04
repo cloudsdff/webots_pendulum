@@ -38,6 +38,11 @@ RUN_TIME = 12.0
 STEP_TIME = 2.0
 IMPULSE_TIME = 3.0
 IMPULSE_FORCE = 10.0
+# 扰动脉冲：用 20 ms 的恒力实现，等效冲量 = PULSE_FORCE * PULSE_DURATION
+# （单步冲量在 Webots 里等效成极大瞬时力，数值不稳定且量级难控）
+PULSE_FORCE = 10.0      # N
+PULSE_DURATION = 0.02   # s  -> 0.2 N·s
+
 KICK_FORCE = 8.0
 PRINT_EVERY = 0.5
 THETA_REF_MAX = math.radians(15.0)
